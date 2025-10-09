@@ -97,14 +97,73 @@ export async function deleteStudentById(studentId: string): Promise<void> {
 }
 
 // ---- Simulados CRUD ----
+let SIMULADO_NAME_COLUMN: string | null = null;
+
+async function getSimuladoNameColumn(): Promise<string> {
+  // Try cache first
+  if (SIMULADO_NAME_COLUMN) return SIMULADO_NAME_COLUMN;
+
+  const candidates = ['name', 'title', 'nome'];
+
+  // Try to infer from an existing row (if any)
+  try {
+    const { data } = await supabase.from('simulados').select('*').limit(1);
+    const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
+    if (sample) {
+      const found = candidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c));
+      if (found) {
+        SIMULADO_NAME_COLUMN = found;
+        return found;
+      }
+    }
+  } catch (e) {
+    // ignore and proceed to sequential probing
+  }
+
+  // Sequentially probe columns by attempting a simple select
+  for (const col of candidates) {
+    try {
+      const { error } = await supabase.from('simulados').select(`id, ${col}`).limit(1);
+      if (!error) {
+        SIMULADO_NAME_COLUMN = col;
+        return col;
+      }
+    } catch (e) {
+      // continue trying other candidates
+    }
+  }
+
+  // Fallback: default to 'name' (operations will still attempt alternatives if this fails)
+  SIMULADO_NAME_COLUMN = 'name';
+  return SIMULADO_NAME_COLUMN;
+}
+
 export async function listSimulados(): Promise<Simulado[]> {
   try {
-    const { data, error } = await supabase
-      .from('simulados')
-      .select('id, name')
-      .order('name', { ascending: true });
-    if (error) throw error;
-    return (data ?? []).map((row: any) => ({ id: String(row.id), name: String(row.name) }));
+    const firstGuess = await getSimuladoNameColumn();
+    const preferredOrder = [firstGuess, 'name', 'title', 'nome'].filter(Boolean);
+    const uniqueCandidates = Array.from(new Set(preferredOrder));
+
+    let lastError: any = null;
+    for (const nameCol of uniqueCandidates) {
+      try {
+        const { data, error } = await supabase
+          .from('simulados')
+          .select(`id, ${nameCol}`)
+          .order(nameCol, { ascending: true });
+        if (error) {
+          lastError = error;
+          continue;
+        }
+        SIMULADO_NAME_COLUMN = nameCol; // cache the working column
+        return (data ?? []).map((row: any) => ({ id: String(row.id), name: String(row[nameCol]) }));
+      } catch (e: any) {
+        lastError = e;
+      }
+    }
+
+    if (lastError) throw lastError;
+    return [];
   } catch (e: any) {
     console.warn('[Supabase] listSimulados error:', e?.message || String(e));
     return [];
@@ -112,14 +171,28 @@ export async function listSimulados(): Promise<Simulado[]> {
 }
 
 export async function upsertSimulado(simulado: Simulado): Promise<void> {
-  try {
-    const payload = { id: simulado.id, name: simulado.name };
-    const { error } = await supabase.from('simulados').upsert(payload, { onConflict: 'id' });
-    if (error) throw error;
-  } catch (e: any) {
-    console.warn('[Supabase] upsertSimulado error:', e?.message || String(e));
-    throw e;
+  const firstGuess = await getSimuladoNameColumn();
+  const preferredOrder = [firstGuess, 'name', 'title', 'nome'].filter(Boolean);
+  const uniqueCandidates = Array.from(new Set(preferredOrder));
+
+  let lastError: any = null;
+  for (const nameCol of uniqueCandidates) {
+    try {
+      const payload: any = { id: simulado.id };
+      payload[nameCol] = simulado.name;
+      const { error } = await supabase.from('simulados').upsert(payload, { onConflict: 'id' });
+      if (!error) {
+        SIMULADO_NAME_COLUMN = nameCol; // cache the working column
+        return;
+      }
+      lastError = error;
+    } catch (e: any) {
+      lastError = e;
+    }
   }
+
+  console.warn('[Supabase] upsertSimulado error:', lastError?.message || String(lastError));
+  throw lastError ?? new Error('Falha ao salvar prova: não foi possível determinar a coluna de nome.');
 }
 
 export async function deleteSimuladoById(simuladoId: string): Promise<void> {

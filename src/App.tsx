@@ -232,10 +232,13 @@ const App = () => {
             }
         });
 
+        // Cleanup to avoid multiple auth listeners after re-logins
         return () => {
-            authListener.subscription.unsubscribe();
+            try {
+                authListener?.subscription?.unsubscribe();
+            } catch {}
         };
-    }, []);
+    }, [localAuth]);
 
     const showToast = (message: string, type: 'success' | 'error') => {
         setToast({ message, type });
@@ -279,10 +282,13 @@ const App = () => {
         setActivePage('dashboard'); 
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setLocalAuth(false);
-        signOut();
-        setUser(null);
+        try {
+            await signOut();
+        } finally {
+            setUser(null);
+        }
     };
 
     const goToResetPassword = () => {
