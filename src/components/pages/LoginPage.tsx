@@ -27,18 +27,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
     return (ADMIN_EMAIL && lower === toLower(ADMIN_EMAIL)) || adminList.includes(lower);
   };
 
-  // Indicadores de validação das variáveis de ambiente
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  const maskedKey = envKey ? `${envKey.slice(0, 8)}...${envKey.slice(-6)}` : 'não definida';
-  let envDomain = 'não definida';
-  try {
-    envDomain = envUrl ? new URL(envUrl).hostname : 'não definida';
-  } catch {
-    envDomain = 'URL inválida';
-  }
-
-  const [connectivity, setConnectivity] = useState<'unknown' | 'ok' | 'blocked'>('unknown');
+  // Banner de status do sistema removido
 
   useEffect(() => {
     const hash = window.location.hash || '';
@@ -218,26 +207,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
             <div className="mb-4">
               <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Entrar</h2>
               <p className="text-sm text-gray-500 dark:text-gray-400">Use seu email e senha para acessar.</p>
-               {/* Indicador de configuração do Supabase */}
-               <div className="mt-2 text-xs rounded-md p-2 border dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-                 <span className="font-medium">Supabase:</span> {isSupabaseConfigured ? (
-                   <>
-                     <span className="ml-1 text-green-600">configurado</span>
-                     <span className="ml-2 text-gray-600 dark:text-gray-300">Domínio:</span> <span className="text-gray-800 dark:text-gray-100">{envDomain}</span>
-                     <span className="ml-2 text-gray-600 dark:text-gray-300">Anon Key:</span> <span className="text-gray-800 dark:text-gray-100">{maskedKey}</span>
-                     <span className="ml-2 text-gray-600 dark:text-gray-300">Conectividade:</span> {connectivity === 'ok' ? (
-                       <span className="text-green-600">ok</span>
-                     ) : connectivity === 'blocked' ? (
-                       <span className="text-red-600">bloqueada</span>
-                     ) : (
-                       <span className="text-yellow-600">desconhecida</span>
-                     )}
-                     {/* Diagnóstico removido */}
-                   </>
-                 ) : (
-                   <span className="ml-1 text-red-600">não configurado</span>
-                 )}
-               </div>
+
             </div>
             {isResetMode ? (
               <form onSubmit={handleApplyNewPassword} className="space-y-4">
