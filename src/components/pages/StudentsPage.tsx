@@ -3,7 +3,7 @@ import { Card } from '../common/Card';
 import { Modal } from '../common/Modal';
 import { Student } from '../../types';
 import { UsersIcon, PlusCircleIcon, Trash2Icon, EditIcon } from '../Icons';
-import { isSupabaseConfigured, upsertStudent, deleteStudentById } from '../../services/supabaseClient';
+import { isSupabaseConfigured, upsertStudent, deleteStudentById, listStudents } from '../../services/supabaseClient';
 
 interface StudentsPageProps {
   students: Student[];
@@ -16,6 +16,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ students, setStudent
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [studentName, setStudentName] = useState('');
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [isReloading, setIsReloading] = useState(false);
 
   const openModalForNew = () => {
     setEditingStudent(null);
@@ -81,18 +82,55 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ students, setStudent
     setActivePage({ page: 'reports', studentId: studentId });
   };
 
+  const handleReload = async () => {
+    if (!isSupabaseConfigured) {
+      showToast('Supabase não configurado neste ambiente.', 'error');
+      return;
+    }
+    setIsReloading(true);
+    try {
+      const remote = await listStudents();
+      setStudents(prev => {
+        const map = new Map(prev.map(s => [s.id, s]));
+        remote.forEach(s => map.set(s.id, s));
+        return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+      });
+      showToast(`Dados recarregados (${remote.length} do Supabase).`, 'success');
+    } catch (e: any) {
+      showToast(`Erro ao recarregar dados: ${e?.message || 'Falha desconhecida'}`, 'error');
+    } finally {
+      setIsReloading(false);
+    }
+  };
+
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-200">Gerenciar Alunos</h1>
-        <button
-          onClick={openModalForNew}
-          className="flex items-center bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-200"
-        >
-          <PlusCircleIcon className="w-5 h-5 mr-2" />
-          Adicionar Aluno
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleReload}
+            className="flex items-center bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={isReloading}
+            title={isSupabaseConfigured ? 'Recarregar dados do Supabase' : 'Supabase não configurado'}
+          >
+            {isReloading ? 'Recarregando...' : 'Recarregar dados'}
+          </button>
+          <button
+            onClick={openModalForNew}
+            className="flex items-center bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-200"
+          >
+            <PlusCircleIcon className="w-5 h-5 mr-2" />
+            Adicionar Aluno
+          </button>
+        </div>
       </div>
+
+      {isSupabaseConfigured && students.length === 0 && (
+        <div className="mb-4 p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800">
+          Nenhum aluno retornado do Supabase. Verifique se a tabela "students" possui registros e se as políticas de acesso permitem leitura com a chave anon. Você pode clicar em "Recarregar dados" após ajustar.
+        </div>
+      )}
 
       <Card>
         {students.length > 0 ? (
@@ -122,7 +160,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ students, setStudent
         ) : (
           <div className="text-center py-12 text-gray-500 dark:text-gray-400">
             <p>Nenhum aluno cadastrado.</p>
-            <p className="text-sm">Clique em "Adicionar Aluno" para começar.</p>
+            <p className="text-sm">{isSupabaseConfigured ? 'Use "Recarregar dados" após importar os alunos.' : 'Clique em "Adicionar Aluno" para começar.'}</p>
           </div>
         )}
       </Card>
