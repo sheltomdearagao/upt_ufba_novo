@@ -54,6 +54,19 @@ const App = () => {
     const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
     const [localAuth, setLocalAuth] = useState(false);
 
+    // Atualizar nome do usuário com nome do aluno cadastrado, evitando sobrescrever com e-mails ou placeholders
+    useEffect(() => {
+        if (user?.id) {
+            const s = students.find(st => st.id === user.id);
+            const candidate = s?.name?.trim();
+            const isEmail = !!candidate && candidate.includes('@');
+            const isPlaceholder = !!candidate && ['usuário','aluno'].includes(candidate.toLowerCase());
+            if (candidate && !isEmail && !isPlaceholder && candidate !== user.name) {
+                setUser(prev => prev ? { ...prev, name: candidate } : prev);
+            }
+        }
+    }, [students, user?.id]);
+
     useEffect(() => {
         if (students.length === 0) {
             setStudents([{ id: 'default-student-01', name: 'Aluno Demonstrativo' }]);
@@ -76,12 +89,12 @@ const App = () => {
                 const ensureStudent = (id: string, name?: string) => {
                     setStudents(prev => {
                         if (prev.find(s => s.id === id)) return prev;
-                        return [...prev, { id, name: name || 'Usuário' }];
+                        return [...prev, { id, name: name || 'Aluno' }];
                     });
                 };
-                ensureStudent(sUser.id, sUser.email ?? undefined);
-                const mapped = { role, id: sUser.id, name: sUser.email ?? 'Usuário' } as User;
-                setUser(mapped);
+                ensureStudent(sUser.id);
+            const mapped = { role, id: sUser.id, name: user?.name || 'Aluno' } as User;
+            setUser(mapped);
                 setActivePage('dashboard');
 
                 // Hidratar dados do Supabase
@@ -98,6 +111,18 @@ const App = () => {
                         remoteStudents.forEach(s => map.set(s.id, s));
                         return Array.from(map.values());
                     });
+                    // Atualizar nome do usuário com base nos alunos remotos (init)
+                    {
+                        const me = remoteStudents.find(s => s.id === sUser.id);
+                        if (me) {
+                            const candidate = (me.name || '').trim();
+                            const isEmail = !!candidate && candidate.includes('@');
+                            const isPlaceholder = !!candidate && ['usuário','aluno'].includes(candidate.toLowerCase());
+                            if (candidate && !isEmail && !isPlaceholder) {
+                                setUser(prev => prev ? { ...prev, name: candidate } : prev);
+                            }
+                        }
+                    }
                     setSimulados(prev => {
                         const map = new Map(prev.map(s => [s.id, s]));
                         remoteSimulados.forEach(s => map.set(s.id, s));
@@ -138,11 +163,11 @@ const App = () => {
                 const ensureStudent = (id: string, name?: string) => {
                     setStudents(prev => {
                         if (prev.find(s => s.id === id)) return prev;
-                        return [...prev, { id, name: name || 'Usuário' }];
+                        return [...prev, { id, name: name || 'Aluno' }];
                     });
                 };
-                ensureStudent(sUser.id, sUser.email ?? undefined);
-                setUser({ role, id: sUser.id, name: sUser.email ?? 'Usuário' });
+                ensureStudent(sUser.id);
+            setUser(prev => ({ role, id: sUser.id, name: prev?.name || 'Aluno' }));
 
                 // Hidratar dados do Supabase
                 try {
@@ -158,6 +183,18 @@ const App = () => {
                         remoteStudents.forEach(s => map.set(s.id, s));
                         return Array.from(map.values());
                     });
+                    // Atualizar nome do usuário com base nos alunos remotos (listener)
+                    {
+                        const me = remoteStudents.find(s => s.id === sUser.id);
+                        if (me) {
+                            const candidate = (me.name || '').trim();
+                            const isEmail = !!candidate && candidate.includes('@');
+                            const isPlaceholder = !!candidate && ['usuário','aluno'].includes(candidate.toLowerCase());
+                            if (candidate && !isEmail && !isPlaceholder) {
+                                setUser(prev => prev ? { ...prev, name: candidate } : prev);
+                            }
+                        }
+                    }
                     setSimulados(prev => {
                         const map = new Map(prev.map(s => [s.id, s]));
                         remoteSimulados.forEach(s => map.set(s.id, s));
@@ -226,8 +263,10 @@ const App = () => {
     };
     
     const handleLogin = (loggedInUser: User) => {
-        setLocalAuth(true);
-        setUser(loggedInUser);
+        // Não ativar localAuth para permitir sincronização via Supabase
+        setLocalAuth(false);
+        // Usar placeholder 'Aluno' até que o nome seja hidratado da tabela students
+        setUser(prev => ({ ...prev, role: loggedInUser.role, id: loggedInUser.id, name: 'Aluno' }));
         setActivePage('dashboard'); 
     };
 
@@ -263,9 +302,9 @@ const App = () => {
         const pageName = typeof activePage === 'string' ? activePage : activePage.page;
         
         let student = students.find(s => s.id === user?.id);
-        if (!student && user?.id) {
-            // criar aluno automaticamente quando sessão Supabase existe
-            const newStudent = { id: user.id, name: user.name || 'Usuário' };
+        if (!student && user?.id && !isSupabaseConfigured) {
+            // criar aluno automaticamente apenas quando Supabase NÃO está configurado
+            const newStudent = { id: user.id, name: user.name || 'Aluno' };
             setStudents(prev => [...prev, newStudent]);
             student = newStudent;
         }

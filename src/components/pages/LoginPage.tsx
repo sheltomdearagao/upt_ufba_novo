@@ -13,7 +13,9 @@ interface LoginPageProps {
 export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToast }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [authMode, setAuthMode] = useState<'sign_in' | 'sign_up'>('sign_in');
+  // Turma fechada: modo somente login
+  const authMode: 'sign_in' = 'sign_in';
+  const setAuthMode = () => {};
   const [isResetMode, setIsResetMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const isSupabaseConfigured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
@@ -102,41 +104,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
       return;
     }
     try {
-      if (authMode === 'sign_up') {
-        const { data, error } = await supabase.auth.signUp({ email, password });
-        if (error) throw error;
-        if (data.session?.user) {
-          const userEmail = data.session.user.email ?? '';
-          await ensureProfileForUser({ id: data.session.user.id, email: userEmail });
-          const role: 'admin' | 'student' = isAdminEmail(userEmail) ? 'admin' : 'student';
-          onLogin({ role, id: data.session.user.id, name: userEmail });
-          showToast('Cadastro realizado e sessão iniciada.', 'success');
-        } else {
-          showToast('Cadastro realizado. Verifique seu email para confirmação.', 'success');
-          setAuthMode('sign_in');
-        }
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        if (data.session?.user) {
-          const userEmail = data.session.user.email ?? '';
-          await ensureProfileForUser({ id: data.session.user.id, email: userEmail });
-          const role: 'admin' | 'student' = isAdminEmail(userEmail) ? 'admin' : 'student';
-          onLogin({ role, id: data.session.user.id, name: userEmail });
-          showToast('Login realizado com sucesso.', 'success');
-        }
+      // Normalizar senha como CPF: apenas dígitos
+      const normalizedPassword = (password || '').replace(/\D/g, '');
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: normalizedPassword });
+      if (error) throw error;
+      if (data.session?.user) {
+        const userEmail = data.session.user.email ?? '';
+        await ensureProfileForUser({ id: data.session.user.id, email: userEmail });
+        const role: 'admin' | 'student' = isAdminEmail(userEmail) ? 'admin' : 'student';
+        // Não enviar e-mail como nome; App usará placeholder e hidratará o nome real
+         onLogin({ role, id: data.session.user.id });
+        showToast('Login realizado com sucesso.', 'success');
       }
     } catch (err: any) {
       const msg = typeof err?.message === 'string' ? err.message : '';
-      if (msg.toLowerCase().includes('already registered')) {
-        showToast('Este email já possui conta. Use Entrar com link mágico ou Esqueci minha senha.', 'error');
-        setAuthMode('sign_in');
-        return;
-      }
       if (msg.includes('Failed to fetch') || err?.name === 'TypeError') {
         showToast('Falha de conexão com o Supabase. Verifique VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY e sua rede.', 'error');
       } else {
-        showToast(msg || 'Erro ao autenticar.', 'error');
+        showToast(msg || 'Erro ao autenticar. Se você esqueceu, use “Esqueci minha senha”.', 'error');
       }
     }
   };
@@ -183,7 +168,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
       const userEmail = toLower(data.user?.email);
       const isAdmin = !!userEmail && (toLower(ADMIN_EMAIL) === userEmail || adminList.map(toLower).includes(userEmail));
       const role: 'admin' | 'student' = isAdmin ? 'admin' : 'student';
-      onLogin({ role, id: data.user?.id, name: data.user?.email });
+      // Não enviar e-mail como nome; App usará placeholder e hidratará o nome real
+      onLogin({ role, id: data.user?.id });
 
       setIsResetMode(false);
       setAuthMode('sign_in');
@@ -219,11 +205,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
     <div className="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-            <div className="inline-block p-4 bg-blue-100 dark:bg-blue-900 rounded-full mb-4">
+            <div className="inline-block p-4 bg-blue-100/70 dark:bg-blue-900/60 rounded-full mb-4 ring-2 ring-blue-300/40 dark:ring-blue-400/30 shadow-sm">
                  <FileTextIcon className="w-10 h-10 text-blue-600 dark:text-blue-400" />
             </div>
-            <h1 className="text-4xl font-extrabold text-gray-800 dark:text-gray-100 tracking-tight">AI Test Correction System</h1>
-            <p className="mt-3 text-lg text-gray-500 dark:text-gray-400">A correção simplificada, inteligente e rápida.</p>
+            <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-indigo-400">Portal do Estudante</h1>
+            <p className="mt-2 text-lg text-gray-700 dark:text-gray-300">Universidade Para Todos (UFBA)</p>
         </div>
 
 
@@ -274,25 +260,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
                 <input id="sb-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
               </div>
               <div>
-                <label htmlFor="sb-password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Senha</label>
+                <label htmlFor="sb-password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Senha (CPF)</label>
                 <input id="sb-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
               </div>
               <button
                 type="submit"
                 className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none"
               >
-                {authMode === 'sign_up' ? 'Cadastrar' : 'Entrar'}
+                Entrar
               </button>
                 </form>
 
                 <div className="mt-3 grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                onClick={handleMagicLink}
-                className="w-full flex justify-center py-2 px-4 rounded-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
-              >
-                Entrar com link mágico
-              </button>
               <button
                 type="button"
                 onClick={handleResetPassword}
@@ -301,18 +280,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
                 Esqueci minha senha
               </button>
             </div>
-
-            <div className="mt-3 text-center text-sm text-gray-600 dark:text-gray-300">
-              {authMode === 'sign_in' ? (
-                <button className="underline" onClick={() => setAuthMode('sign_up')}>
-                  Não tem conta? Cadastre-se
-                </button>
-              ) : (
-                <button className="underline" onClick={() => setAuthMode('sign_in')}>
-                  Já tem conta? Fazer login
-                </button>
-              )}
-                </div>
               </>
             )}
           </Card>

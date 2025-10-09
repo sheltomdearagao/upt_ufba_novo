@@ -23,7 +23,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({ children, user, ac
         <div className="flex flex-col items-center justify-center h-20 border-b dark:border-gray-700 px-4">
           <h1 className="text-xl font-bold text-blue-600 dark:text-blue-400">Portal do Aluno</h1>
           <div className="mt-1 text-xs text-gray-500 dark:text-gray-400 w-full flex items-center justify-center gap-2 truncate">
-            <span className="truncate max-w-[9rem]">{user.name}</span>
+            <span className="truncate max-w-[9rem]">{user.name || 'Aluno'}</span>
             <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
               {user.role === 'admin' ? 'Admin' : 'Aluno'}
             </span>
@@ -58,6 +58,13 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({ children, user, ac
         </div>
       </aside>
       <main className="flex-1 p-8 overflow-y-auto">
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold">{(() => {
+            const full = user.name || 'Aluno';
+            const first = full.split(' ')[0];
+            return `Olá, ${first}`;
+          })()}</h2>
+        </div>
         {children}
       </main>
     </div>

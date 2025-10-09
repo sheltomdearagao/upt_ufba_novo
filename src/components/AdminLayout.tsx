@@ -28,7 +28,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, activePage, 
           <div className="mt-1 text-xs text-gray-500 dark:text-gray-400 w-full flex items-center justify-center gap-2 truncate">
             <span className="truncate max-w-[9rem]">{user?.name}</span>
              <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
-               {user?.role === 'admin' ? 'Admin' : 'Usuário'}
+               {user?.role === 'admin' ? 'Admin' : 'Aluno'}
              </span>
           </div>
         </div>
