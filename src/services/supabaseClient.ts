@@ -234,15 +234,51 @@ export async function listCorrections(filters?: { simuladoId?: string; studentId
 
 export async function upsertCorrection(correction: Correction): Promise<void> {
   try {
-    const payload = {
+    // Detect existing average columns dynamically to avoid schema errors
+    const objectiveCandidates = ['objective_average','objectiveAverage','media_objetiva','objetiva_media','objective_avg','avg_objective'];
+    const generalCandidates = ['general_average','generalAverage','media_geral','geral_media','general_avg','avg_general'];
+
+    let objCol: string | null = null;
+    let genCol: string | null = null;
+
+    // Try to infer from an existing row
+    try {
+      const { data } = await supabase.from('corrections').select('*').limit(1);
+      const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
+      if (sample) {
+        objCol = objectiveCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
+        genCol = generalCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
+      }
+    } catch {}
+
+    // Sequential probing if inference failed
+    if (!objCol) {
+      for (const c of objectiveCandidates) {
+        try {
+          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
+          if (!error) { objCol = c; break; }
+        } catch {}
+      }
+    }
+    if (!genCol) {
+      for (const c of generalCandidates) {
+        try {
+          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
+          if (!error) { genCol = c; break; }
+        } catch {}
+      }
+    }
+
+    const payload: any = {
       id: correction.id,
       student_id: correction.studentId,
       simulado_id: correction.simuladoId,
       submitted_at: correction.submittedAt,
       scores: correction.scores,
-      objective_average: correction.objectiveAverage,
-      general_average: correction.generalAverage,
     };
+    if (objCol) payload[objCol] = correction.objectiveAverage;
+    if (genCol) payload[genCol] = correction.generalAverage;
+
     const { error } = await supabase.from('corrections').upsert(payload, { onConflict: 'id' });
     if (error) throw error;
   } catch (e: any) {
@@ -254,15 +290,53 @@ export async function upsertCorrection(correction: Correction): Promise<void> {
 export async function upsertCorrectionsBulk(corrections: Correction[]): Promise<void> {
   try {
     if (!corrections.length) return;
-    const payload = corrections.map(c => ({
-      id: c.id,
-      student_id: c.studentId,
-      simulado_id: c.simuladoId,
-      submitted_at: c.submittedAt,
-      scores: c.scores,
-      objective_average: c.objectiveAverage,
-      general_average: c.generalAverage,
-    }));
+
+    // Detect existing average columns dynamically once for bulk
+    const objectiveCandidates = ['objective_average','objectiveAverage','media_objetiva','objetiva_media','objective_avg','avg_objective'];
+    const generalCandidates = ['general_average','generalAverage','media_geral','geral_media','general_avg','avg_general'];
+
+    let objCol: string | null = null;
+    let genCol: string | null = null;
+
+    try {
+      const { data } = await supabase.from('corrections').select('*').limit(1);
+      const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
+      if (sample) {
+        objCol = objectiveCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
+        genCol = generalCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
+      }
+    } catch {}
+
+    if (!objCol) {
+      for (const c of objectiveCandidates) {
+        try {
+          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
+          if (!error) { objCol = c; break; }
+        } catch {}
+      }
+    }
+    if (!genCol) {
+      for (const c of generalCandidates) {
+        try {
+          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
+          if (!error) { genCol = c; break; }
+        } catch {}
+      }
+    }
+
+    const payload = corrections.map(c => {
+      const row: any = {
+        id: c.id,
+        student_id: c.studentId,
+        simulado_id: c.simuladoId,
+        submitted_at: c.submittedAt,
+        scores: c.scores,
+      };
+      if (objCol) row[objCol] = c.objectiveAverage;
+      if (genCol) row[genCol] = c.generalAverage;
+      return row;
+    });
+
     const { error } = await supabase.from('corrections').upsert(payload, { onConflict: 'id' });
     if (error) throw error;
   } catch (e: any) {
