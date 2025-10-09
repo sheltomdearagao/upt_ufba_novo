@@ -119,16 +119,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
       // NÃO normalizar senha – aceitar qualquer senha definida pelo usuário
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      if (data.session?.user) {
-        const userEmail = data.session.user.email ?? '';
-        await ensureProfileForUser({ id: data.session.user.id, email: userEmail });
+      // Debug: inspecionar resposta
+      console.log('[Login] signInWithPassword data:', data);
+
+      // Fallback: se a sessão vier vazia, tentar obter o usuário atual
+      const userFromSession = data.session?.user;
+      const { data: getUserRes } = await supabase.auth.getUser();
+      console.log('[Login] getUser after sign-in:', getUserRes);
+      const sbUser = userFromSession || getUserRes.user;
+
+      if (sbUser) {
+        const userEmail = sbUser.email ?? '';
+        await ensureProfileForUser({ id: sbUser.id, email: userEmail });
         const role: 'admin' | 'student' = isAdminEmail(userEmail) ? 'admin' : 'student';
         // Não enviar e-mail como nome; App usará placeholder e hidratará o nome real
-        onLogin({ role, id: data.session.user.id });
+        onLogin({ role, id: sbUser.id });
         showToast('Login realizado com sucesso.', 'success');
       } else {
         // Se não veio sessão e também não há erro, informar ao usuário
-        showToast('Não foi possível efetuar login. Verifique seu email/senha ou se o email está confirmado no Supabase.', 'error');
+        showToast('Não foi possível efetuar login. Verifique seu email/senha e se o email está confirmado no Supabase.', 'error');
       }
     } catch (err: any) {
       const msg = typeof err?.message === 'string' ? err.message : '';
