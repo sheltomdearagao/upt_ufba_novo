@@ -30,8 +30,8 @@ alter table public.students enable row level security;
 DO $$
 DECLARE r RECORD;
 BEGIN
-  FOR r IN SELECT polname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'profiles' LOOP
-    EXECUTE format('DROP POLICY IF EXISTS %I ON public.profiles', r.polname);
+  FOR r IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'profiles' LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.profiles', r.policyname);
   END LOOP;
 END $$;
 
@@ -39,8 +39,8 @@ END $$;
 DO $$
 DECLARE r RECORD;
 BEGIN
-  FOR r IN SELECT polname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'students' LOOP
-    EXECUTE format('DROP POLICY IF EXISTS %I ON public.students', r.polname);
+  FOR r IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'students' LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.students', r.policyname);
   END LOOP;
 END $$;
 
