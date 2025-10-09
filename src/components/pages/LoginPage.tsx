@@ -19,6 +19,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
   const [isResetMode, setIsResetMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const isSupabaseConfigured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const [connectivity, setConnectivity] = useState<'unknown' | 'ok' | 'blocked'>('unknown');
 
   const toLower = (s?: string | null) => (s || '').toLowerCase();
   const adminList = ADMIN_EMAILS || [];
