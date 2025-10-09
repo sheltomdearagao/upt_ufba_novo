@@ -71,7 +71,7 @@ export async function listStudents(): Promise<Student[]> {
     return (data ?? []).map((row: any) => ({ id: String(row.id), name: String(row.name) }));
   } catch (e: any) {
     console.warn('[Supabase] listStudents error:', e?.message || String(e));
-    return [];
+    throw e; // Propagar erro para a UI em vez de mascarar com lista vazia
   }
 }
 
