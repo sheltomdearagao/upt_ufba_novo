@@ -42,13 +42,16 @@ export const EnterScoresPage: React.FC<{
   const handleSave = async () => {
     const updatedCorrections = [...corrections];
     let changesMade = false;
+    let savedCount = 0;
+    let incompleteCount = 0;
 
     Object.entries(scores).forEach(([studentId, studentScores]) => {
       const allScoresPresent = SCORE_AREAS.every(area => typeof studentScores[area.id] === 'number');
+      const anyScorePresent = SCORE_AREAS.some(area => typeof studentScores[area.id] === 'number');
       
       if (!allScoresPresent) {
-        // You might want to handle incomplete scores, e.g., by skipping them or showing an error.
-        // For now, we only save complete entries.
+        if (anyScorePresent) incompleteCount++;
+        // Apenas salvar entradas completas
         return;
       }
       
@@ -61,8 +64,9 @@ export const EnterScoresPage: React.FC<{
       const allScores = SCORE_AREAS.map(area => studentScores[area.id]!);
       const generalAverage = allScores.reduce((sum, score) => sum + score, 0) / allScores.length;
 
+      const stableId = `${simuladoId}:${studentId}`; // ID determinístico para evitar duplicidades
       const newCorrection: Correction = {
-        id: existingIndex > -1 ? updatedCorrections[existingIndex].id : new Date().toISOString(),
+        id: stableId,
         studentId,
         simuladoId,
         submittedAt: new Date().toISOString(),
@@ -76,6 +80,7 @@ export const EnterScoresPage: React.FC<{
       } else {
         updatedCorrections.push(newCorrection);
       }
+      savedCount++;
     });
     
     if (changesMade) {
@@ -84,7 +89,8 @@ export const EnterScoresPage: React.FC<{
         if (isSupabaseConfigured) {
           await upsertCorrectionsBulk(updatedCorrections.filter(c => c.simuladoId === simuladoId));
         }
-        showToast('Notas salvas com sucesso!', 'success');
+        const msg = `Notas salvas: ${savedCount} aluno(s).` + (incompleteCount ? ` ${incompleteCount} aluno(s) com notas incompletas não foram salvos.` : '');
+        showToast(msg, 'success');
       } catch (e: any) {
         showToast(`Erro ao salvar notas: ${e?.message || 'Falha desconhecida'}`, 'error');
       }
@@ -127,6 +133,8 @@ export const EnterScoresPage: React.FC<{
                         type="number"
                         min="0"
                         max="1000"
+                        step="1"
+                        inputMode="numeric"
                         value={scores[student.id]?.[area.id] ?? ''}
                         onChange={(e) => handleScoreChange(student.id, area.id, e.target.value)}
                         className="w-24 px-2 py-1 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"

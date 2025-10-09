@@ -15,6 +15,8 @@ import { StudentResultsPage } from './components/pages/student/StudentResultsPag
 import { StudentEssaysPage } from './components/pages/student/StudentEssaysPage';
 import { StudentEssayTopicsPage } from './components/pages/student/StudentEssayTopicsPage';
 import { supabase, getCurrentUser, signOut, ensureProfileForUser, getUserRoleFromProfiles, isSupabaseConfigured, listStudents, listSimulados, listCorrections, listRedacoes, listCorrecoesRedacao } from './services/supabaseClient';
+import { Spinner } from './components/common/Spinner';
+import { ResetPasswordPage } from './components/pages/ResetPasswordPage';
 
 type ActivePage = string | { page: string; [key: string]: any };
 type User = { role: 'admin' | 'student'; id?: string; name?: string; };
@@ -53,6 +55,7 @@ const App = () => {
     const [correcoesRedacao, setCorrecoesRedacao] = useLocalStorage<CorrecaoRedacao[]>('correcoesRedacao', []);
     const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
     const [localAuth, setLocalAuth] = useState(false);
+    const [isHydrating, setIsHydrating] = useState(false);
 
     // Atualizar nome do usuário com nome do aluno cadastrado, evitando sobrescrever com e-mails ou placeholders
     useEffect(() => {
@@ -93,12 +96,13 @@ const App = () => {
                     });
                 };
                 ensureStudent(sUser.id);
-            const mapped = { role, id: sUser.id, name: user?.name || 'Aluno' } as User;
-            setUser(mapped);
+                const mapped = { role, id: sUser.id, name: user?.name || 'Aluno' } as User;
+                setUser(mapped);
                 setActivePage('dashboard');
 
                 // Hidratar dados do Supabase
                 try {
+                    setIsHydrating(true);
                     const [remoteStudents, remoteSimulados, remoteCorrections, remoteRedacoes, remoteCorrecoesRedacao] = await Promise.all([
                         listStudents(),
                         listSimulados(),
@@ -145,6 +149,8 @@ const App = () => {
                     });
                 } catch (e: any) {
                     console.warn('[Supabase] hydration error:', e?.message || String(e));
+                } finally {
+                    setIsHydrating(false);
                 }
             }
         };
@@ -167,10 +173,11 @@ const App = () => {
                     });
                 };
                 ensureStudent(sUser.id);
-            setUser(prev => ({ role, id: sUser.id, name: prev?.name || 'Aluno' }));
+                setUser(prev => ({ role, id: sUser.id, name: prev?.name || 'Aluno' }));
 
                 // Hidratar dados do Supabase
                 try {
+                    setIsHydrating(true);
                     const [remoteStudents, remoteSimulados, remoteCorrections, remoteRedacoes, remoteCorrecoesRedacao] = await Promise.all([
                         listStudents(),
                         listSimulados(),
@@ -217,6 +224,8 @@ const App = () => {
                     });
                 } catch (e: any) {
                     console.warn('[Supabase] hydration error:', e?.message || String(e));
+                } finally {
+                    setIsHydrating(false);
                 }
             } else {
                 if (!localAuth) setUser(null);
@@ -275,6 +284,10 @@ const App = () => {
         signOut();
         setUser(null);
     };
+
+    const goToResetPassword = () => {
+        setActivePage('resetPassword');
+    };
     
     const renderAdminPage = () => {
         const pageName = typeof activePage === 'string' ? activePage : activePage.page;
@@ -327,7 +340,10 @@ const App = () => {
 
     const renderContent = () => {
         if (!user) {
-            return <LoginPage students={students} onLogin={handleLogin} showToast={showToast} />;
+            if (activePage === 'resetPassword') {
+                return <ResetPasswordPage onLogin={handleLogin} showToast={showToast} />;
+            }
+            return <LoginPage students={students} onLogin={handleLogin} showToast={showToast} goToResetPassword={goToResetPassword} />;
         }
         if (user.role === 'admin') {
             return (
@@ -359,6 +375,11 @@ const App = () => {
     return (
         <>
             {renderContent()}
+            {isHydrating && (
+                <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50">
+                    <Spinner />
+                </div>
+            )}
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
         </>
     );
