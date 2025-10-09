@@ -19,8 +19,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
   const [isResetMode, setIsResetMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const isSupabaseConfigured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
-const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const [connectivity, setConnectivity] = useState<'unknown' | 'ok' | 'blocked'>('unknown');
+// Diagnóstico de conectividade removido após retirar o banner
 
   const toLower = (s?: string | null) => (s || '').toLowerCase();
   const adminList = ADMIN_EMAILS || [];
@@ -68,24 +67,7 @@ const [connectivity, setConnectivity] = useState<'unknown' | 'ok' | 'blocked'>('
     }
   }, []);
 
-  useEffect(() => {
-    const testConnectivity = async () => {
-      if (!envUrl) { setConnectivity('unknown'); return; }
-      try {
-        // Tentativa de fetch ao endpoint de ping público (sem credenciais)
-        const resp = await fetch(`${envUrl}/rest/v1/`, { method: 'GET' });
-        // Considerar qualquer resposta HTTP como conectividade OK (mesmo 401/403/404)
-        if (resp && typeof resp.status === 'number') {
-          setConnectivity('ok');
-        } else {
-          setConnectivity('blocked');
-        }
-      } catch (e) {
-        setConnectivity('blocked');
-      }
-    };
-    testConnectivity();
-  }, [envUrl]);
+// Diagnóstico removido completamente
 
   // Diagnóstico removido
   const handleSupabaseSubmit = async (e: React.FormEvent) => {
