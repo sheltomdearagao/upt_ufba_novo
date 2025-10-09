@@ -36,9 +36,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
 
     const getAuthParams = () => {
       const search = new URLSearchParams(window.location.search);
-      const hashStr = window.location.hash?.startsWith('#') ? window.location.hash.slice(1) : window.location.hash || '';
-      const hash = new URLSearchParams(hashStr);
-      const get = (k: string) => hash.get(k) || search.get(k);
+      const raw = window.location.hash?.startsWith('#') ? window.location.hash.slice(1) : (window.location.hash || '');
+      const [hashMain, hashQuery] = raw.split('?');
+      const hashParams = new URLSearchParams(hashMain || '');
+      const hashQueryParams = new URLSearchParams(hashQuery || '');
+      const get = (k: string) => hashParams.get(k) || hashQueryParams.get(k) || search.get(k);
       return {
         type: (get('type') || '').toLowerCase(),
         access_token: get('access_token') || '',
@@ -74,8 +76,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
 
     const handleAuthLink = async (linkType: string) => {
       try {
-        const normalized = (linkType || '').toLowerCase();
-        const verifyType = normalized === 'signup' ? 'signup' : 'magiclink';
+        const verifyType = 'email';
         if (access_token && refresh_token) {
           await supabase.auth.setSession({ access_token, refresh_token });
         } else if (token_hash) {
@@ -90,6 +91,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
           onLogin({ role, id: sbUser.id });
           showToast('Login realizado via link.', 'success');
           clearUrl();
+        } else {
+          showToast('Link inválido ou expirado. Solicite um novo link mágico.', 'error');
         }
       } catch (e: any) {
         showToast(e?.message || 'Falha ao validar link de autenticação.', 'error');
@@ -98,7 +101,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
 
     if (type === 'recovery') {
       handleRecovery();
-    } else if (type === 'magiclink' || type === 'signup' || type === 'email') {
+    } else if (access_token || token_hash || type === 'magiclink' || type === 'signup' || type === 'email') {
       handleAuthLink(type);
     }
   }, []);
@@ -123,6 +126,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
         // Não enviar e-mail como nome; App usará placeholder e hidratará o nome real
         onLogin({ role, id: data.session.user.id });
         showToast('Login realizado com sucesso.', 'success');
+      } else {
+        // Se não veio sessão e também não há erro, informar ao usuário
+        showToast('Não foi possível efetuar login. Verifique seu email/senha ou se o email está confirmado no Supabase.', 'error');
       }
     } catch (err: any) {
       const msg = typeof err?.message === 'string' ? err.message : '';
@@ -146,7 +152,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ students, onLogin, showToa
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: `${window.location.origin}#type=magiclink` },
+        options: { emailRedirectTo: `${window.location.origin}/#type=magiclink`, shouldCreateUser: true },
       });
       if (error) throw error;
       showToast('Link mágico enviado. Verifique seu email (e a caixa de spam).', 'success');
