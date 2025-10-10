@@ -44,7 +44,7 @@ export const SimuladosPage: React.FC<SimuladosPageProps> = ({ simulados, setSimu
         showToast('Prova atualizada com sucesso!', 'success');
       } else {
         const newSimulado: Simulado = {
-          id: new Date().toISOString(),
+          id: (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') ? crypto.randomUUID() : new Date().toISOString(),
           name: simuladoName.trim(),
         };
         setSimulados([...simulados, newSimulado]);
