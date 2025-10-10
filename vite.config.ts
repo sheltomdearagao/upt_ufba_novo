@@ -4,15 +4,15 @@ import react from '@vitejs/plugin-react'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  // Bind explicitly to IPv4 loopback to avoid IPv6/hostname resolution issues
+  // Bind explicitly to localhost and align port with IDE preview (5176)
   server: {
-    host: '127.0.0.1',
-    port: 5177,
+    host: 'localhost',
+    port: 5176,
     strictPort: true,
     open: false,
   },
   preview: {
-    host: '127.0.0.1',
+    host: 'localhost',
     port: 5178,
     strictPort: true,
   },

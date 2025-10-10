@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card } from '../common/Card';
 import { Modal } from '../common/Modal';
 import { Simulado } from '../../types';
-import { FileTextIcon, PlusCircleIcon, Trash2Icon, EditIcon } from '../Icons';
+import { FileTextIcon, PlusCircleIcon, Trash2Icon, EditIcon, UploadCloudIcon } from '../Icons';
 import { isSupabaseConfigured, upsertSimulado, deleteSimuladoById } from '../../services/supabaseClient';
 
 interface SimuladosPageProps {
@@ -16,154 +16,107 @@ export const SimuladosPage: React.FC<SimuladosPageProps> = ({ simulados, setSimu
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [simuladoName, setSimuladoName] = useState('');
   const [editingSimulado, setEditingSimulado] = useState<Simulado | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const openModalForNew = () => {
-    setEditingSimulado(null);
-    setSimuladoName('');
-    setIsModalOpen(true);
-  };
-  
-  const openModalForEdit = (simulado: Simulado) => {
-    setEditingSimulado(simulado);
-    setSimuladoName(simulado.name);
-    setIsModalOpen(true);
-  };
-  
+  const openCreate = () => { setEditingSimulado(null); setSimuladoName(''); setIsModalOpen(true); };
+  const openEdit = (s: Simulado) => { setEditingSimulado(s); setSimuladoName(s.name); setIsModalOpen(true); };
+
   const handleSave = async () => {
-    if (!simuladoName.trim()) {
-      showToast('O nome da prova é obrigatório.', 'error');
-      return;
-    }
-
+    if (isSaving) return;
+    setIsSaving(true);
     try {
-      if (editingSimulado) {
-        setSimulados(simulados.map(s => s.id === editingSimulado.id ? { ...s, name: simuladoName.trim() } : s));
-        if (isSupabaseConfigured) {
-          await upsertSimulado({ id: editingSimulado.id, name: simuladoName.trim() });
-        }
-        showToast('Prova atualizada com sucesso!', 'success');
-      } else {
-        const newSimulado: Simulado = {
-          id: (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') ? crypto.randomUUID() : new Date().toISOString(),
-          name: simuladoName.trim(),
-        };
-        setSimulados([...simulados, newSimulado]);
-        if (isSupabaseConfigured) {
-          await upsertSimulado(newSimulado);
-        }
-        showToast('Prova adicionada com sucesso!', 'success');
-      }
-
+      const id = editingSimulado?.id || (crypto?.randomUUID ? crypto.randomUUID() : new Date().toISOString());
+      const simulado: Simulado = { id, name: simuladoName };
+      const updated = editingSimulado ? simulados.map(s => s.id === editingSimulado.id ? simulado : s) : [...simulados, simulado];
+      setSimulados(updated);
+      if (isSupabaseConfigured) await upsertSimulado(simulado);
+      showToast('Prova salva com sucesso.', 'success');
       setIsModalOpen(false);
     } catch (e: any) {
-      showToast(`Erro ao salvar prova: ${e?.message || 'Falha desconhecida'}`, 'error');
-    }
-  };
-  
-  const handleDelete = async (simuladoId: string) => {
-    if (window.confirm('Tem certeza que deseja excluir esta prova? Todas as notas associadas serão perdidas.')) {
-      try {
-        setSimulados(simulados.filter(s => s.id !== simuladoId));
-        if (isSupabaseConfigured) {
-          await deleteSimuladoById(simuladoId);
-        }
-        // Note: In a real app, you'd also want to delete associated corrections.
-        showToast('Prova excluída com sucesso!', 'success');
-      } catch (e: any) {
-        showToast(`Erro ao excluir prova: ${e?.message || 'Falha desconhecida'}`, 'error');
-      }
+      showToast(e?.message || 'Falha ao salvar prova', 'error');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const viewSimuladoReport = (simuladoId: string) => {
-    setActivePage({ page: 'reports', simuladoId });
+  const handleDelete = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    try {
+      setSimulados(simulados.filter(s => s.id !== id));
+      if (isSupabaseConfigured) await deleteSimuladoById(id);
+      showToast('Prova removida.', 'success');
+    } catch (e: any) {
+      showToast(e?.message || 'Falha ao remover prova', 'error');
+    } finally {
+      setDeletingId(null);
+    }
   };
-  
-  const launchScoresPage = (simuladoId: string) => {
-    setActivePage({ page: 'enterScores', simuladoId: simuladoId });
-  }
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-200">Gerenciar Provas</h1>
-        <button
-          onClick={openModalForNew}
-          className="flex items-center bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-200"
-        >
-          <PlusCircleIcon className="w-5 h-5 mr-2" />
-          Adicionar Prova
-        </button>
-      </div>
+    <div className="p-4">
+      <Card title="Gerenciar Provas Objetivas" icon="FileTextIcon">
+        <div className="flex justify-between items-center mb-4">
+          <button onClick={openCreate} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-2 rounded-md">
+            <PlusCircleIcon className="w-4 h-4" />
+            Nova Prova
+          </button>
+        </div>
 
-      <Card>
-        {simulados.length > 0 ? (
-          <ul className="divide-y divide-gray-200 dark:divide-gray-700">
-            {simulados.map(simulado => (
-              <li key={simulado.id} className="py-4 flex justify-between items-center">
-                 <div className="flex items-center">
-                    <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full mr-4">
-                        <FileTextIcon className="w-5 h-5 text-gray-600 dark:text-gray-300"/>
-                    </div>
-                    <div>
-                        <a href="#" onClick={(e) => { e.preventDefault(); viewSimuladoReport(simulado.id); }} className="text-lg font-medium text-blue-600 dark:text-blue-400 hover:underline">{simulado.name}</a>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">ID: {simulado.id}</p>
-                    </div>
-                </div>
-                <div className="space-x-2 flex items-center">
-                    <button onClick={() => launchScoresPage(simulado.id)} className="flex items-center bg-green-500 hover:bg-green-600 text-white font-bold py-1 px-3 rounded-lg transition duration-200 text-sm">
-                        <EditIcon className="w-4 h-4 mr-1" />
-                        Lançar Notas
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+            <thead className="bg-gray-50 dark:bg-gray-800">
+              <tr>
+                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Nome</th>
+                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">ID</th>
+                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+              {simulados.map(s => (
+                <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                  <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">{s.name}</td>
+                  <td className="px-4 py-2 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">{s.id}</td>
+                  <td className="px-4 py-2 whitespace-nowrap flex gap-2">
+                    <button onClick={() => openEdit(s)} className="inline-flex items-center gap-1 px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded-md">
+                      <EditIcon className="w-4 h-4" /> Editar
                     </button>
-                    <button onClick={() => openModalForEdit(simulado)} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-full" aria-label="Edit simulado">
-                        <EditIcon className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+                    <button onClick={() => setActivePage({ page: 'enterScores', simuladoId: s.id })} className="inline-flex items-center gap-1 px-2 py-1 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md">
+                      <UploadCloudIcon className="w-4 h-4" /> Lançar Notas
                     </button>
-                    <button onClick={() => handleDelete(simulado.id)} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-full" aria-label="Delete simulado">
-                        <Trash2Icon className="w-5 h-5 text-red-500" />
+                    <button onClick={() => handleDelete(s.id)} disabled={deletingId === s.id} className="inline-flex items-center gap-1 px-2 py-1 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md disabled:opacity-60">
+                      <Trash2Icon className="w-4 h-4" /> Remover
                     </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="text-center py-12 text-gray-500 dark:text-gray-400">
-            <p>Nenhuma prova cadastrada.</p>
-            <p className="text-sm">Clique em "Adicionar Prova" para criar a primeira.</p>
-          </div>
-        )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
-      
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingSimulado ? "Editar Prova" : "Adicionar Nova Prova"}>
-        <div className="space-y-4">
-          <div>
-            <label htmlFor="simuladoName" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Nome da Prova
-            </label>
-            <input
-              type="text"
-              id="simuladoName"
-              value={simuladoName}
-              onChange={(e) => setSimuladoName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-              placeholder="Ex: Prova ENEM 2024 - 1º Dia"
-            />
-          </div>
-        </div>
-        <div className="mt-6 flex justify-end space-x-3">
-          <button
-            onClick={() => setIsModalOpen(false)}
-            className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-200"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={handleSave}
-            className="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-200"
-          >
-            Salvar
-          </button>
-        </div>
-      </Modal>
+
+      {isModalOpen && (
+-        <Modal title={editingSimulado ? 'Editar Prova' : 'Nova Prova'} onClose={() => setIsModalOpen(false)}>
++        <Modal isOpen={isModalOpen} title={editingSimulado ? 'Editar Prova' : 'Nova Prova'} onClose={() => setIsModalOpen(false)}>
+           <div className="space-y-4">
+             <label className="block text-sm font-medium">Nome da prova</label>
+             <input
+               type="text"
+               value={simuladoName}
+               onChange={(e) => setSimuladoName(e.target.value)}
+               className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+               placeholder="Ex.: Simulado 01"
+             />
+             <div className="flex justify-end gap-2">
+               <button onClick={() => setIsModalOpen(false)} className="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-md">Cancelar</button>
+               <button onClick={handleSave} disabled={isSaving || !simuladoName.trim()} className="px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md disabled:opacity-60">
+                 {isSaving ? 'Salvando…' : 'Salvar'}
+               </button>
+             </div>
+           </div>
+         </Modal>
+      )}
     </div>
   );
 };

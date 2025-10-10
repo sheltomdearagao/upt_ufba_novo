@@ -149,6 +149,7 @@ const App = () => {
                     });
                 } catch (e: any) {
                     console.warn('[Supabase] hydration error:', e?.message || String(e));
+                    setToast({ message: `Erro ao carregar dados do Supabase: ${e?.message || 'Falha desconhecida'}`, type: 'error' });
                 } finally {
                     setIsHydrating(false);
                 }
@@ -224,6 +225,7 @@ const App = () => {
                     });
                 } catch (e: any) {
                     console.warn('[Supabase] hydration error:', e?.message || String(e));
+                    setToast({ message: `Erro ao carregar dados do Supabase: ${e?.message || 'Falha desconhecida'}`, type: 'error' });
                 } finally {
                     setIsHydrating(false);
                 }
@@ -380,6 +382,11 @@ const App = () => {
 
     return (
         <>
+            {!isSupabaseConfigured && (
+                <div className="bg-yellow-50 border-b border-yellow-200 text-yellow-800 p-3 text-sm flex items-center justify-center">
+                    Supabase não está configurado neste ambiente. Funcionalidades de sincronização remota ficarão desativadas.
+                </div>
+            )}
             {renderContent()}
             {isHydrating && (
                 <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50">

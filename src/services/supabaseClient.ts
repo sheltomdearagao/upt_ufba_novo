@@ -14,10 +14,26 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
 
 export const supabase = createClient(
   SUPABASE_URL ?? '',
-  SUPABASE_ANON_KEY ?? ''
+  SUPABASE_ANON_KEY ?? '',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  }
 );
 
 export async function getCurrentUser() {
+  try {
+    // Prefer session to avoid transient getUser nulls on initial load
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (!sessionError && sessionData?.session?.user) {
+      return sessionData.session.user;
+    }
+  } catch (e: any) {
+    console.warn('[Supabase] getSession exception:', e?.message || String(e));
+  }
   const { data, error } = await supabase.auth.getUser();
   if (error) {
     console.warn('[Supabase] getUser error:', error.message);
@@ -100,99 +116,39 @@ export async function deleteStudentById(studentId: string): Promise<void> {
 let SIMULADO_NAME_COLUMN: string | null = null;
 
 async function getSimuladoNameColumn(): Promise<string> {
-  // Try cache first
-  if (SIMULADO_NAME_COLUMN) return SIMULADO_NAME_COLUMN;
-
-  const candidates = ['name', 'title', 'nome'];
-
-  // Try to infer from an existing row (if any)
-  try {
-    const { data } = await supabase.from('simulados').select('*').limit(1);
-    const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
-    if (sample) {
-      const found = candidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c));
-      if (found) {
-        SIMULADO_NAME_COLUMN = found;
-        return found;
-      }
-    }
-  } catch (e) {
-    // ignore and proceed to sequential probing
-  }
-
-  // Sequentially probe columns by attempting a simple select
-  for (const col of candidates) {
-    try {
-      const { error } = await supabase.from('simulados').select(`id, ${col}`).limit(1);
-      if (!error) {
-        SIMULADO_NAME_COLUMN = col;
-        return col;
-      }
-    } catch (e) {
-      // continue trying other candidates
-    }
-  }
-
-  // Fallback: default to 'name' (operations will still attempt alternatives if this fails)
+  // Com schema padronizado, usamos sempre a coluna 'name'
   SIMULADO_NAME_COLUMN = 'name';
-  return SIMULADO_NAME_COLUMN;
+  return 'name';
 }
 
-export async function listSimulados(): Promise<Simulado[]> {
+export async function listSimulados(params: { limit?: number; offset?: number; orderBy?: 'name' | 'created_at'; ascending?: boolean } = {}): Promise<Simulado[]> {
   try {
-    const firstGuess = await getSimuladoNameColumn();
-    const preferredOrder = [firstGuess, 'name', 'title', 'nome'].filter(Boolean);
-    const uniqueCandidates = Array.from(new Set(preferredOrder));
-
-    let lastError: any = null;
-    for (const nameCol of uniqueCandidates) {
-      try {
-        const { data, error } = await supabase
-          .from('simulados')
-          .select(`id, ${nameCol}`)
-          .order(nameCol, { ascending: true });
-        if (error) {
-          lastError = error;
-          continue;
-        }
-        SIMULADO_NAME_COLUMN = nameCol; // cache the working column
-        return (data ?? []).map((row: any) => ({ id: String(row.id), name: String(row[nameCol]) }));
-      } catch (e: any) {
-        lastError = e;
-      }
+    const { limit = 100, offset = 0, orderBy = 'name', ascending = true } = params;
+    let query = supabase
+      .from('simulados')
+      .select('id, name')
+      .order(orderBy, { ascending });
+    if (Number.isFinite(limit) && Number.isFinite(offset)) {
+      query = query.range(offset, Math.max(offset, offset + limit - 1));
     }
-
-    if (lastError) throw lastError;
-    return [];
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []).map((row: any) => ({ id: String(row.id), name: String(row.name) }));
   } catch (e: any) {
     console.warn('[Supabase] listSimulados error:', e?.message || String(e));
-    return [];
+    throw e;
   }
 }
 
 export async function upsertSimulado(simulado: Simulado): Promise<void> {
-  const firstGuess = await getSimuladoNameColumn();
-  const preferredOrder = [firstGuess, 'name', 'title', 'nome'].filter(Boolean);
-  const uniqueCandidates = Array.from(new Set(preferredOrder));
-
-  let lastError: any = null;
-  for (const nameCol of uniqueCandidates) {
-    try {
-      const payload: any = { id: simulado.id };
-      payload[nameCol] = simulado.name;
-      const { error } = await supabase.from('simulados').upsert(payload, { onConflict: 'id' });
-      if (!error) {
-        SIMULADO_NAME_COLUMN = nameCol; // cache the working column
-        return;
-      }
-      lastError = error;
-    } catch (e: any) {
-      lastError = e;
-    }
+  try {
+    const payload: any = { id: simulado.id, name: simulado.name };
+    const { error } = await supabase.from('simulados').upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+  } catch (e: any) {
+    console.warn('[Supabase] upsertSimulado error:', e?.message || String(e));
+    throw e;
   }
-
-  console.warn('[Supabase] upsertSimulado error:', lastError?.message || String(lastError));
-  throw lastError ?? new Error('Falha ao salvar prova: não foi possível determinar a coluna de nome.');
 }
 
 export async function deleteSimuladoById(simuladoId: string): Promise<void> {
@@ -218,66 +174,39 @@ function mapCorrectionRow(row: any): Correction {
   };
 }
 
-export async function listCorrections(filters?: { simuladoId?: string; studentId?: string }): Promise<Correction[]> {
+export async function listCorrections(
+  filters?: { simuladoId?: string; studentId?: string },
+  params: { limit?: number; offset?: number; orderBy?: 'submitted_at' | 'general_average' | 'objective_average'; ascending?: boolean } = {}
+): Promise<Correction[]> {
   try {
+    const { limit = 100, offset = 0, orderBy = 'submitted_at', ascending = false } = params;
     let query = supabase.from('corrections').select('*');
     if (filters?.simuladoId) query = query.eq('simulado_id', filters.simuladoId);
     if (filters?.studentId) query = query.eq('student_id', filters.studentId);
-    const { data, error } = await query.order('submitted_at', { ascending: false });
+    query = query.order(orderBy, { ascending });
+    if (Number.isFinite(limit) && Number.isFinite(offset)) {
+      query = query.range(offset, Math.max(offset, offset + limit - 1));
+    }
+    const { data, error } = await query;
     if (error) throw error;
     return (data ?? []).map(mapCorrectionRow);
   } catch (e: any) {
     console.warn('[Supabase] listCorrections error:', e?.message || String(e));
-    return [];
+    throw e;
   }
 }
 
 export async function upsertCorrection(correction: Correction): Promise<void> {
   try {
-    // Detect existing average columns dynamically to avoid schema errors
-    const objectiveCandidates = ['objective_average','objectiveAverage','media_objetiva','objetiva_media','objective_avg','avg_objective'];
-    const generalCandidates = ['general_average','generalAverage','media_geral','geral_media','general_avg','avg_general'];
-
-    let objCol: string | null = null;
-    let genCol: string | null = null;
-
-    // Try to infer from an existing row
-    try {
-      const { data } = await supabase.from('corrections').select('*').limit(1);
-      const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
-      if (sample) {
-        objCol = objectiveCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
-        genCol = generalCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
-      }
-    } catch {}
-
-    // Sequential probing if inference failed
-    if (!objCol) {
-      for (const c of objectiveCandidates) {
-        try {
-          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
-          if (!error) { objCol = c; break; }
-        } catch {}
-      }
-    }
-    if (!genCol) {
-      for (const c of generalCandidates) {
-        try {
-          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
-          if (!error) { genCol = c; break; }
-        } catch {}
-      }
-    }
-
     const payload: any = {
       id: correction.id,
       student_id: correction.studentId,
       simulado_id: correction.simuladoId,
       submitted_at: correction.submittedAt,
       scores: correction.scores,
+      objective_average: correction.objectiveAverage,
+      // Removed general_average to avoid 400 when column is absent in Supabase schema
     };
-    if (objCol) payload[objCol] = correction.objectiveAverage;
-    if (genCol) payload[genCol] = correction.generalAverage;
 
     const { error } = await supabase.from('corrections').upsert(payload, { onConflict: 'id' });
     if (error) throw error;
@@ -291,53 +220,17 @@ export async function upsertCorrectionsBulk(corrections: Correction[]): Promise<
   try {
     if (!corrections.length) return;
 
-    // Detect existing average columns dynamically once for bulk
-    const objectiveCandidates = ['objective_average','objectiveAverage','media_objetiva','objetiva_media','objective_avg','avg_objective'];
-    const generalCandidates = ['general_average','generalAverage','media_geral','geral_media','general_avg','avg_general'];
+    const payloads = corrections.map((correction) => ({
+      id: correction.id,
+      student_id: correction.studentId,
+      simulado_id: correction.simuladoId,
+      submitted_at: correction.submittedAt,
+      scores: correction.scores,
+      objective_average: correction.objectiveAverage,
+      // Removed general_average to avoid 400 when column is absent in Supabase schema
+    }));
 
-    let objCol: string | null = null;
-    let genCol: string | null = null;
-
-    try {
-      const { data } = await supabase.from('corrections').select('*').limit(1);
-      const sample = Array.isArray(data) && data.length > 0 ? data[0] : null;
-      if (sample) {
-        objCol = objectiveCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
-        genCol = generalCandidates.find((c) => Object.prototype.hasOwnProperty.call(sample, c)) || null;
-      }
-    } catch {}
-
-    if (!objCol) {
-      for (const c of objectiveCandidates) {
-        try {
-          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
-          if (!error) { objCol = c; break; }
-        } catch {}
-      }
-    }
-    if (!genCol) {
-      for (const c of generalCandidates) {
-        try {
-          const { error } = await supabase.from('corrections').select(`id, ${c}`).limit(1);
-          if (!error) { genCol = c; break; }
-        } catch {}
-      }
-    }
-
-    const payload = corrections.map(c => {
-      const row: any = {
-        id: c.id,
-        student_id: c.studentId,
-        simulado_id: c.simuladoId,
-        submitted_at: c.submittedAt,
-        scores: c.scores,
-      };
-      if (objCol) row[objCol] = c.objectiveAverage;
-      if (genCol) row[genCol] = c.generalAverage;
-      return row;
-    });
-
-    const { error } = await supabase.from('corrections').upsert(payload, { onConflict: 'id' });
+    const { error } = await supabase.from('corrections').upsert(payloads, { onConflict: 'id' });
     if (error) throw error;
   } catch (e: any) {
     console.warn('[Supabase] upsertCorrectionsBulk error:', e?.message || String(e));
@@ -346,17 +239,22 @@ export async function upsertCorrectionsBulk(corrections: Correction[]): Promise<
 }
 
 // ---- Redações (Temas) CRUD ----
-export async function listRedacoes(): Promise<Redacao[]> {
+export async function listRedacoes(params: { limit?: number; offset?: number; orderBy?: 'title' | 'id'; ascending?: boolean } = {}): Promise<Redacao[]> {
   try {
-    const { data, error } = await supabase
+    const { limit = 100, offset = 0, orderBy = 'title', ascending = true } = params;
+    let query = supabase
       .from('redacoes')
       .select('id, title, prompt')
-      .order('title', { ascending: true });
+      .order(orderBy, { ascending });
+    if (Number.isFinite(limit) && Number.isFinite(offset)) {
+      query = query.range(offset, Math.max(offset, offset + limit - 1));
+    }
+    const { data, error } = await query;
     if (error) throw error;
     return (data ?? []).map((row: any) => ({ id: String(row.id), title: String(row.title), prompt: String(row.prompt) }));
   } catch (e: any) {
     console.warn('[Supabase] listRedacoes error:', e?.message || String(e));
-    return [];
+    throw e;
   }
 }
 
@@ -396,17 +294,24 @@ function mapCorrecaoRedacaoRow(row: any): CorrecaoRedacao {
   };
 }
 
-export async function listCorrecoesRedacao(filters?: { simuladoId?: string; studentId?: string }): Promise<CorrecaoRedacao[]> {
+export async function listCorrecoesRedacao(filters?: { simuladoId?: string; studentId?: string },
+  params: { limit?: number; offset?: number; orderBy?: 'submitted_at' | 'final_score'; ascending?: boolean } = {}
+): Promise<CorrecaoRedacao[]> {
   try {
+    const { limit = 100, offset = 0, orderBy = 'submitted_at', ascending = false } = params;
     let query = supabase.from('correcoes_redacao').select('*');
     if (filters?.simuladoId) query = query.eq('simulado_id', filters.simuladoId);
     if (filters?.studentId) query = query.eq('student_id', filters.studentId);
-    const { data, error } = await query.order('submitted_at', { ascending: false });
+    query = query.order(orderBy, { ascending });
+    if (Number.isFinite(limit) && Number.isFinite(offset)) {
+      query = query.range(offset, Math.max(offset, offset + limit - 1));
+    }
+    const { data, error } = await query;
     if (error) throw error;
     return (data ?? []).map(mapCorrecaoRedacaoRow);
   } catch (e: any) {
     console.warn('[Supabase] listCorrecoesRedacao error:', e?.message || String(e));
-    return [];
+    throw e;
   }
 }
 

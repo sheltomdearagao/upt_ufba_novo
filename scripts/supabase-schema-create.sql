@@ -297,3 +297,68 @@ create policy "correcoes_redacao_delete_admin"
   on public.correcoes_redacao for delete
   to authenticated
   using (security.is_admin(auth.uid()));
+
+-- 6) Atualizações de schema adicionais (idempotentes)
+
+-- Adicionar colunas updated_at nas tabelas principais (se não existirem)
+alter table if exists public.simulados add column if not exists updated_at timestamptz not null default now();
+alter table if exists public.redacoes add column if not exists updated_at timestamptz not null default now();
+alter table if exists public.corrections add column if not exists updated_at timestamptz not null default now();
+alter table if exists public.correcoes_redacao add column if not exists updated_at timestamptz not null default now();
+
+-- Função de trigger para atualizar updated_at automaticamente
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- Triggers de updated_at nas tabelas principais
+DROP TRIGGER IF EXISTS set_updated_at_on_simulados ON public.simulados;
+CREATE TRIGGER set_updated_at_on_simulados BEFORE UPDATE ON public.simulados
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS set_updated_at_on_redacoes ON public.redacoes;
+CREATE TRIGGER set_updated_at_on_redacoes BEFORE UPDATE ON public.redacoes
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS set_updated_at_on_corrections ON public.corrections;
+CREATE TRIGGER set_updated_at_on_corrections BEFORE UPDATE ON public.corrections
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS set_updated_at_on_correcoes_redacao ON public.correcoes_redacao;
+CREATE TRIGGER set_updated_at_on_correcoes_redacao BEFORE UPDATE ON public.correcoes_redacao
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Constraints únicas para evitar duplicidade
+CREATE UNIQUE INDEX IF NOT EXISTS corrections_student_simulado_unique ON public.corrections(student_id, simulado_id);
+
+-- Adicionar coluna redacao_id e chave estrangeira para correcoes_redacao
+ALTER TABLE IF EXISTS public.correcoes_redacao ADD COLUMN IF NOT EXISTS redacao_id text;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM information_schema.table_constraints
+    WHERE constraint_name = 'correcoes_redacao_redacao_fk'
+      AND table_schema = 'public'
+      AND table_name = 'correcoes_redacao'
+  ) THEN
+    ALTER TABLE public.correcoes_redacao
+      ADD CONSTRAINT correcoes_redacao_redacao_fk
+      FOREIGN KEY (redacao_id)
+      REFERENCES public.redacoes(id)
+      ON DELETE CASCADE;
+  END IF;
+END
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS correcoes_redacao_student_redacao_unique ON public.correcoes_redacao(student_id, redacao_id);
+
+-- Índices em submitted_at para ordenação/relatórios
+CREATE INDEX IF NOT EXISTS corrections_submitted_at_idx ON public.corrections(submitted_at);
+CREATE INDEX IF NOT EXISTS correcoes_redacao_submitted_at_idx ON public.correcoes_redacao(submitted_at);
